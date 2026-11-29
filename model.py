@@ -409,8 +409,79 @@ if __name__ == "__main__":
         for c in chunk_document(DOCS[0])
     ])
 
-# Step 2 - bm25_scores (not yet solved)
-# TODO: implement
+# Step 2 - bm25_scores
+def bm25_scores(chunks, query, k1=1.5, b=0.75):
+    """One BM25 score per chunk for the query."""
+
+    # Handle empty chunks
+    if not chunks:
+        return []
+
+    # Tokenize query and remove stop words
+    query_terms = [
+        word for word in tokenize(query)
+        if word not in STOP
+    ]
+
+    # Calculate total number of chunks
+    N = len(chunks)
+
+    # Tokenize each chunk's path and text
+    documents = [
+        tokenize(chunk["path"] + " " + chunk["text"])
+        for chunk in chunks
+    ]
+
+    # Calculate document lengths
+    lengths = [len(doc) for doc in documents]
+
+    # Calculate average document length
+    avg_length = sum(lengths) / N
+
+    # Calculate document frequency for every term
+    df = {}
+
+    for doc in documents:
+        for term in set(doc):
+            df[term] = df.get(term, 0) + 1
+
+    scores = []
+
+    # Calculate BM25 score for each document
+    for doc, length in zip(documents, lengths):
+
+        score = 0.0
+
+        # Count term frequencies
+        for term in query_terms:
+
+            frequency = doc.count(term)
+
+            if frequency == 0:
+                continue
+
+            document_frequency = df[term]
+
+            # Inverse document frequency
+            idf = math.log(
+                1 + (N - document_frequency + 0.5)
+                / (document_frequency + 0.5)
+            )
+
+            # BM25 term frequency component
+            denominator = frequency + k1 * (
+                1 - b + b * length / avg_length
+            )
+
+            tf_component = (
+                frequency * (k1 + 1)
+            ) / denominator
+
+            score += idf * tf_component
+
+        scores.append(float(score))
+
+    return scores
 
 # Step 3 - hybrid_search (not yet solved)
 # TODO: implement
