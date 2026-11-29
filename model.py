@@ -483,8 +483,53 @@ def bm25_scores(chunks, query, k1=1.5, b=0.75):
 
     return scores
 
-# Step 3 - hybrid_search (not yet solved)
-# TODO: implement
+# Step 3 - hybrid_search
+def hybrid_search(chunks, vectors, query, k=3, rrf_k=60):
+    """The top k chunks by reciprocal rank fusion of embedding and BM25 rankings."""
+
+    if not chunks:
+        return []
+
+    # 1. Dense search: calculate cosine similarity using dot product
+    query_vector = embed(query)
+
+    dense_scores = [
+        sum(a * b for a, b in zip(query_vector, vector))
+        for vector in vectors
+    ]
+
+    # 2. Sparse search: calculate BM25 scores
+    sparse_scores = bm25_scores(chunks, query)
+
+    # 3. Rank dense scores (highest score first)
+    dense_ranking = sorted(
+        range(len(chunks)),
+        key=lambda i: (-dense_scores[i], i)
+    )
+
+    # 4. Rank sparse scores (highest score first)
+    sparse_ranking = sorted(
+        range(len(chunks)),
+        key=lambda i: (-sparse_scores[i], i)
+    )
+
+    # 5. Calculate Reciprocal Rank Fusion scores
+    fused_scores = [0.0] * len(chunks)
+
+    for rank, index in enumerate(dense_ranking, start=1):
+        fused_scores[index] += 1 / (rrf_k + rank)
+
+    for rank, index in enumerate(sparse_ranking, start=1):
+        fused_scores[index] += 1 / (rrf_k + rank)
+
+    # 6. Sort by fused score (highest first), ties by chunk position
+    final_ranking = sorted(
+        range(len(chunks)),
+        key=lambda i: (-fused_scores[i], i)
+    )
+
+    # 7. Return the top k chunks
+    return [chunks[i] for i in final_ranking[:k]]
 
 # Step 4 - build_prompt (not yet solved)
 # TODO: implement
