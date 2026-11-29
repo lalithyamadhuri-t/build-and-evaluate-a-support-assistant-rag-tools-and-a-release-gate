@@ -579,8 +579,78 @@ def build_prompt(question, chunks, tools=None, budget=120):
     # 6. Join lines with newline
     return "\n".join(lines)
 
-# Step 5 - parse_answer (not yet solved)
-# TODO: implement
+# Step 5 - parse_answer
+import json
+
+
+def parse_answer(raw, known_ids):
+    """(answer dict, []) if the reply holds a valid answer, else (None, list of error messages)."""
+
+    # 1. Find the first opening brace and last closing brace
+    start = raw.find("{")
+    end = raw.rfind("}")
+
+    # No JSON object found
+    if start == -1 or end == -1 or start > end:
+        return None, ["no JSON object found"]
+
+    # 2. Extract JSON text
+    json_text = raw[start:end + 1]
+
+    # 3. Parse JSON
+    try:
+        obj = json.loads(json_text)
+    except (json.JSONDecodeError, TypeError):
+        return None, ["invalid JSON"]
+
+    # 4. Ensure the result is a dictionary
+    if not isinstance(obj, dict):
+        return None, ["no JSON object found"]
+
+    # 5. Collect validation errors
+    errors = []
+
+    # Validate answer
+    if not isinstance(obj.get("answer"), str):
+        errors.append("answer must be a string")
+
+    # Validate citations
+    citations = obj.get("citations")
+
+    if (
+        not isinstance(citations, list)
+        or any(not isinstance(cid, str) or cid not in known_ids for cid in citations)
+    ):
+        errors.append(
+            "citations must be a list of chunk ids from the context"
+        )
+
+    # Validate confidence (bool is not accepted as a number)
+    confidence = obj.get("confidence")
+
+    if (
+        isinstance(confidence, bool)
+        or not isinstance(confidence, (int, float))
+        or not 0 <= confidence <= 1
+    ):
+        errors.append("confidence must be a number from 0 to 1")
+
+    # Validate optional tool_call
+    if "tool_call" in obj:
+        tool_call = obj["tool_call"]
+
+        if (
+            not isinstance(tool_call, dict)
+            or not isinstance(tool_call.get("name"), str)
+            or not isinstance(tool_call.get("args"), dict)
+        ):
+            errors.append("tool_call must have a name and an args object")
+
+    # 6. Return result
+    if errors:
+        return None, errors
+
+    return obj, []
 
 # Step 6 - ask (not yet solved)
 # TODO: implement
