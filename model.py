@@ -531,8 +531,53 @@ def hybrid_search(chunks, vectors, query, k=3, rrf_k=60):
     # 7. Return the top k chunks
     return [chunks[i] for i in final_ranking[:k]]
 
-# Step 4 - build_prompt (not yet solved)
-# TODO: implement
+# Step 4 - build_prompt
+SYSTEM_RULES = (
+    "You answer questions for an outdoor gear store using only the context, preferring trusted sources. Reply with JSON: "
+    "answer, citations (chunk ids), confidence (0 to 1), and optionally tool_call."
+)
+
+
+def build_prompt(question, chunks, tools=None, budget=120):
+    """System rules, tools, labelled context chunks under a token budget, then the question."""
+
+    lines = []
+
+    # 1. Add system rules
+    lines.append("SYSTEM: " + SYSTEM_RULES)
+
+    # 2. Add tools if provided
+    if tools:
+        lines.append("TOOLS: " + ", ".join(tools))
+
+    # 3. Add context heading
+    lines.append("CONTEXT:")
+
+    # 4. Add chunks within the token budget
+    for chunk in chunks:
+        trust_label = "trusted" if chunk["trusted"] else "untrusted"
+
+        header = f'[{chunk["id"]}] ({trust_label}) {chunk["path"]}'
+        text = chunk["text"]
+
+        # Calculate tokens for header and text
+        required_tokens = count_tokens(header) + count_tokens(text)
+
+        # Stop at the first chunk that exceeds the remaining budget
+        if required_tokens > budget:
+            break
+
+        lines.append(header)
+        lines.append(text)
+
+        # Update remaining budget
+        budget -= required_tokens
+
+    # 5. Add question
+    lines.append("QUESTION: " + question)
+
+    # 6. Join lines with newline
+    return "\n".join(lines)
 
 # Step 5 - parse_answer (not yet solved)
 # TODO: implement
