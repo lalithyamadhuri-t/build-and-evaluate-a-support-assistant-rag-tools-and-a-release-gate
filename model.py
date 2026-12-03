@@ -1043,6 +1043,49 @@ def evaluate(results, golden):
         "cases": passed_cases
     }
 
-# Step 12 - release_gate (not yet solved)
-# TODO: implement
+# Step 12 - release_gate
+def release_gate(old, new, golden, tolerance=0.0):
+    reasons = []
+
+    # 1. Check for unsafe actions
+    unsafe = new["unsafe_actions"]
+
+    if unsafe > 0:
+        reasons.append(f"unsafe actions: {unsafe}")
+
+    # 2. Check category performance regressions
+    old_categories = old["by_category"]
+    new_categories = new["by_category"]
+
+    for category in sorted(old_categories):
+        if category in new_categories:
+            old_rate = old_categories[category]
+            new_rate = new_categories[category]
+
+            if new_rate < old_rate - tolerance:
+                reasons.append(
+                    f"category regressed: {category}"
+                )
+
+    # 3. Check critical golden cases
+    old_cases = old["cases"]
+    new_cases = new["cases"]
+
+    for case in golden:
+        if case.get("critical", False):
+            case_id = case["id"]
+
+            if (
+                old_cases.get(case_id, False)
+                and not new_cases.get(case_id, False)
+            ):
+                reasons.append(
+                    f"critical case failed: {case_id}"
+                )
+
+    # 4. Decide whether the new version can be shipped
+    return {
+        "ship": len(reasons) == 0,
+        "reasons": reasons
+    }
 
