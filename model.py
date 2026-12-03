@@ -890,8 +890,59 @@ def run_turn(question, chunks, vectors, version, k=3,
         "citations": citations
     }
 
-# Step 10 - SemanticCache (not yet solved)
-# TODO: implement
+# Step 10 - SemanticCache
+class SemanticCache:
+
+    def __init__(self, threshold=0.92):
+        self.threshold = threshold
+        self.entries = []
+
+    def put(self, vector, version, value, doc_ids):
+        # Store the answer and the information it depends on
+        self.entries.append({
+            "vector": list(vector),
+            "version": version,
+            "value": value,
+            "doc_ids": set(doc_ids)
+        })
+
+    def get(self, vector, version):
+        best_entry = None
+        best_score = float("-inf")
+
+        # Search only entries with the same version
+        for entry in self.entries:
+            if entry["version"] != version:
+                continue
+
+            # Calculate dot-product similarity
+            score = sum(
+                a * b
+                for a, b in zip(vector, entry["vector"])
+            )
+
+            # Strictly greater preserves the earlier entry on ties
+            if score > best_score:
+                best_score = score
+                best_entry = entry
+
+        # Return the answer only if similarity meets the threshold
+        if best_entry is not None and best_score >= self.threshold:
+            return best_entry["value"]
+
+        return None
+
+    def invalidate(self, doc_id):
+        # Remove entries that depend on this document
+        original_count = len(self.entries)
+
+        self.entries = [
+            entry
+            for entry in self.entries
+            if doc_id not in entry["doc_ids"]
+        ]
+
+        return original_count - len(self.entries)
 
 # Step 11 - evaluate (not yet solved)
 # TODO: implement
