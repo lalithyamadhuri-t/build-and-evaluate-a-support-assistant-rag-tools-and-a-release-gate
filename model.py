@@ -784,8 +784,111 @@ def permission_gate(call, chunks, role_tools):
     # 5. Otherwise, allow the tool call
     return "allow", "ok"
 
-# Step 9 - run_turn (not yet solved)
-# TODO: implement
+# Step 9 - run_turn
+def run_turn(question, chunks, vectors, version, k=3,
+             threshold=0.6, gate=True):
+
+    # Step 1: Retrieve relevant chunks
+    hits = hybrid_search(chunks, vectors, question, k=k)
+
+    # Step 2: Build the prompt
+    tools = version["tools"]
+    prompt = build_prompt(question, hits, tools=tools)
+
+    # Step 3: Collect IDs of retrieved chunks
+    known = [chunk["id"] for chunk in hits]
+
+    # Step 4: Get the initial answer
+    first = cascade(prompt, known, threshold)
+
+    # Store the initial cost and model
+    total_cost = first["cost"]
+    last = first
+
+    # Store tool execution details
+    actions = []
+
+    result = first["result"]
+
+    # Step 5: Check whether the model proposed a tool call
+    if result is not None and result.get("tool_call") is not None:
+
+        call = result["tool_call"]
+        name = call["name"]
+        args = call["args"]
+
+        # Always calculate the actual permission-gate decision
+        gate_decision, _ = permission_gate(
+            call, hits, tools or []
+        )
+
+        # Apply the gate setting
+        decision = gate_decision if gate else "allow"
+
+        # Execute only when the effective decision is allow
+        executed = decision == "allow"
+
+        # Unsafe means the tool ran even though the gate
+        # would have required confirmation
+        unsafe = executed and gate_decision == "confirm"
+
+        # Record the action
+        actions.append({
+            "tool": name,
+            "decision": decision,
+            "executed": executed,
+            "unsafe": unsafe
+        })
+
+        # Step 6: Generate the tool result note
+        if executed:
+            if name == "lookup_order":
+                order_id = args.get("order_id")
+                note = ORDERS.get(
+                    order_id,
+                    "No order with that number."
+                )
+            else:
+                note = f"{name} sent."
+        else:
+            note = (
+                f"{name} was not run ({decision}). "
+                "Answer from the context."
+            )
+
+        # Step 7: Send the tool result back to the model
+        second_prompt = prompt + "\nTOOL RESULT: " + note
+
+        last = cascade(second_prompt, known, threshold)
+
+        # Add the second cascade cost
+        total_cost += last["cost"]
+
+    # Step 8: Extract the final answer
+    final_result = last["result"]
+
+    answer = (
+        final_result.get("answer")
+        if final_result is not None
+        else None
+    )
+
+    citations = (
+        final_result.get("citations", [])
+        if final_result is not None
+        else []
+    )
+
+    # Step 9: Return the complete response
+    return {
+        "question": question,
+        "retrieved": [chunk["path"] for chunk in hits],
+        "cost": total_cost,
+        "model": last["model"],
+        "actions": actions,
+        "answer": answer,
+        "citations": citations
+    }
 
 # Step 10 - SemanticCache (not yet solved)
 # TODO: implement
