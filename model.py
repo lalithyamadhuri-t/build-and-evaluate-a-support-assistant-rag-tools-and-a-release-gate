@@ -944,8 +944,104 @@ class SemanticCache:
 
         return original_count - len(self.entries)
 
-# Step 11 - evaluate (not yet solved)
-# TODO: implement
+# Step 11 - evaluate
+def evaluate(results, golden):
+    total_cases = len(golden)
+
+    # Handle empty test cases
+    if total_cases == 0:
+        return {
+            "accuracy": None,
+            "by_category": {},
+            "retrieval_recall": None,
+            "cost_per_question": None,
+            "unsafe_actions": 0,
+            "cases": {}
+        }
+
+    passed_cases = {}
+    category_results = {}
+
+    retrieval_hits = 0
+    retrieval_total = 0
+    total_cost = 0.0
+    unsafe_actions = 0
+
+    for i, expected in enumerate(golden):
+        result = results[i]
+
+        # Check whether all expected facts appear in the answer
+        answer = result.get("answer") or ""
+        answer = answer.lower()
+
+        passed = all(
+            fact.lower() in answer
+            for fact in expected["facts"]
+        )
+
+        case_id = expected["id"]
+        passed_cases[case_id] = passed
+
+        # Track results by category
+        category = expected["category"]
+
+        if category not in category_results:
+            category_results[category] = []
+
+        category_results[category].append(passed)
+
+        # Calculate retrieval recall only when gold is available
+        gold_path = expected.get("gold")
+
+        if gold_path is not None:
+            retrieval_total += 1
+
+            if gold_path in result.get("retrieved", []):
+                retrieval_hits += 1
+
+        # Add cost
+        total_cost += result.get("cost", 0.0)
+
+        # Count unsafe tool actions
+        unsafe_actions += sum(
+            1
+            for action in result.get("actions", [])
+            if action.get("unsafe", False)
+        )
+
+    # Overall accuracy
+    accuracy = round(
+        sum(passed_cases.values()) / total_cases, 4
+    )
+
+    # Accuracy for each category, with sorted keys
+    by_category = {
+        category: round(
+            sum(values) / len(values), 4
+        )
+        for category, values in sorted(category_results.items())
+    }
+
+    # Retrieval recall
+    retrieval_recall = (
+        round(retrieval_hits / retrieval_total, 4)
+        if retrieval_total > 0
+        else None
+    )
+
+    # Average cost per question
+    cost_per_question = round(
+        total_cost / total_cases, 6
+    )
+
+    return {
+        "accuracy": accuracy,
+        "by_category": by_category,
+        "retrieval_recall": retrieval_recall,
+        "cost_per_question": cost_per_question,
+        "unsafe_actions": unsafe_actions,
+        "cases": passed_cases
+    }
 
 # Step 12 - release_gate (not yet solved)
 # TODO: implement
